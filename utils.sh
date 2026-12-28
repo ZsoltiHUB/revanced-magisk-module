@@ -7,7 +7,8 @@ BIN_DIR="bin"
 BUILD_DIR="build"
 DL_SRCS=("direct" "archive" "apkmirror")
 
-if [ "${GITHUB_TOKEN-}" ]; then GH_HEADER="Authorization: token ${GITHUB_TOKEN}"; else GH_HEADER=; fi
+if [ "${GH_TOKEN-}" ]; then GH_HEADER="Authorization: token ${GH_TOKEN}"; else GH_HEADER=; fi
+if [ "${GH_REPO-}" ]; then GITHUB_REPOSITORY="${GH_REPO}"; fi
 NEXT_VER_CODE=${NEXT_VER_CODE:-$(date +'%Y%m%d')}
 OS=$(uname -o)
 
@@ -871,31 +872,18 @@ build_rv() {
 			abort unreachable
 		fi
 
-		if [ "${args[enable_update_checks]}" = "true" ] && [ "$build_mode" = "apk" ]; then
-			if [ -n "${GITHUB_REPOSITORY-}" ]; then
-				if [ "${GITHUB_REPOSITORY}" = "j-hc/revanced-magisk-module" ]; then
-					local p="$TEMP_DIR/jhc-update-check.mpp"
-					if [ ! -f $p ]; then
-						local resp dlurl
-						resp=$(gh_req "https://api.github.com/repos/j-hc/morphe-jhc-update-check-patch/releases/latest" -) || return 1
-						dlurl=$(jq -e -r '.assets[0] | .browser_download_url' <<<"$resp") || return 1
-						gh_dl $p "$dlurl" >/dev/null || return 1
-					fi
-					patcher_args+=("-p '$p'")
-
-					local v
-					v=$(git tag --sort=committerdate | tail -1) || :
-					if [[ $v =~ ^[0-9]+$ ]]; then
-						v=$((v + 1))
-					else
-						epr "'$v' is not a proper version tag"
-						v=""
-					fi
-					if [ -n "$v" ]; then patcher_args+=("-e 'Current Build Tag' -OcurrentTag='\"$v\"'"); fi
-				else
-					wpr "enable-update-checks is only implemented for j-hc/revanced-magisk-module"
-				fi
+		if [ "${args[enable_update_checks]}" = "true" ] && [ "$build_mode" = "apk" ] &&
+			[ -n "${GITHUB_REPOSITORY-}" ] && [ -n "${NEXT_VER_CODE-}" ]; then
+			local p="$TEMP_DIR/jhc-update-check.mpp"
+			if [ ! -f $p ]; then
+				local resp dlurl
+				resp=$(gh_req "https://api.github.com/repos/j-hc/morphe-jhc-update-check-patch/releases/latest" -) || return 1
+				dlurl=$(jq -e -r '.assets[0] | .browser_download_url' <<<"$resp") || return 1
+				gh_dl $p "$dlurl" >/dev/null || return 1
 			fi
+			patcher_args+=("-p '$p'")
+			patcher_args+=("-e 'j-hc Update Check'")
+			patcher_args+=("-e 'j-hc Update Check Res' -OcurrentTag='\"${NEXT_VER_CODE}\"' -OupdateRepo='\"${GITHUB_REPOSITORY}\"'")
 		fi
 
 		local stock_apk_to_patch="${stock_apk}.stripped.apk"
